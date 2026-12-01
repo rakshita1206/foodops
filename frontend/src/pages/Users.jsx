@@ -15,6 +15,7 @@ import Pagination from '../components/ui/Pagination';
 import StatusBadge from '../components/ui/StatusBadge';
 import StatCard from '../components/ui/StatCard';
 import { EmptyState, Field, PageHeader } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const INITIAL_SHIFT = { id: '', name: '', start: '09:00', end: '17:00' };
 
@@ -25,7 +26,7 @@ function initials(name) {
 export default function Users() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, role, roleKey } = useAuth();
-  const { users, branches, addUser, updateUser, deleteUser } = useData();
+  const { users, branches, addUser, updateUser, deleteUser, hasLiveData } = useData();
   const { shifts: shiftOptions, setShifts: setShiftOptions, staffProfiles: profileFields, setStaffProfiles: setProfileFields, employeeUpdates: localUpdates, setEmployeeUpdates: setLocalUpdates, previewEmployees: localAdded, setPreviewEmployees: setLocalAdded, hiddenEmployeeIds: localRemoved, setHiddenEmployeeIds: setLocalRemoved } = useOperationsPreview();
   const { scopeBranches, ids } = useScope();
   const toast = useToast();
@@ -134,13 +135,13 @@ export default function Users() {
   return (
     <>
       <PageHeader title="Staff Management" subtitle="Employee roster, branch assignments and shift planning"
-        actions={tab === 'shifts' && canEditStaff
+        actions={<>{tab === 'team' && <PrintButton targetId="staff-print-report" />}{tab === 'shifts' && canEditStaff
           ? <button className="btn-primary" onClick={() => setShiftForm({ ...INITIAL_SHIFT })}><Plus size={16} /> Add custom shift</button>
           : tab === 'team' && canEditStaff
             ? <button className="btn-primary" onClick={() => openEmployeeForm()}><Plus size={16} /> Add employee</button>
             : tab === 'accounts' && role.canManageUsers
               ? <button className="btn-primary" onClick={() => setForm({ open: true, employee: null })}><Plus size={16} /> Add user</button>
-              : null} />
+              : null}</>} />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
@@ -234,7 +235,8 @@ export default function Users() {
         fixedBranchId={roleKey === 'branch_manager' ? user.branchId : undefined} shiftOptions={shiftOptions}
         entityLabel={tab === 'accounts' ? 'user account' : 'employee'} previewOnly={previewOnly} />
 
-      <Modal open={!!profile} onClose={() => setProfile(null)} size="sm" title={profile?.name || 'Employee profile'} subtitle={profile?.designation}>
+      <Modal open={!!profile} onClose={() => setProfile(null)} size="sm" title={profile?.name || 'Employee profile'} subtitle={profile?.designation}
+        footer={<>{profile && <PrintButton targetId="staff-detail-print-report" />}<button className="btn-ghost" onClick={() => setProfile(null)}>Close</button></>}>
         {profile && <div className="space-y-5">
           <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4"><span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-800">{initials(profile.name)}</span><div><p className="font-semibold">{profile.name}</p><p className="text-sm text-slate-500">{profile.employeeId}</p></div></div>
           <dl className="grid grid-cols-2 gap-4 text-sm">
@@ -246,6 +248,14 @@ export default function Users() {
           </dl>
           {canEditStaff && <button className="btn-primary w-full" onClick={() => { setProfile(null); openEmployeeForm(profile); }}><Pencil size={15} /> Edit employee</button>}
         </div>}
+        {profile && <PrintReport id="staff-detail-print-report" title={`Employee profile · ${profile.name}`} subtitle={`${profile.employeeId} · ${profile.designation}`} branch={profile.branchName || branchName(profile.branchId)}>
+          <table><tbody>
+            <tr><th>Employee ID</th><td>{profile.employeeId}</td><th>Designation</th><td>{profile.designation}</td></tr>
+            <tr><th>Branch</th><td>{profile.branchName || branchName(profile.branchId)}</td><th>Shift</th><td>{shiftName(profile.shift)}</td></tr>
+            <tr><th>Phone</th><td>{profile.phone || '—'}</td><th>Status</th><td>{profile.status}</td></tr>
+            <tr><th>Email</th><td colSpan="3">{profile.email}</td></tr>
+          </tbody></table>
+        </PrintReport>}
       </Modal>
 
       <Modal open={!!shiftForm} onClose={() => setShiftForm(null)} size="sm" title={shiftForm?.id ? 'Edit shift' : 'Add custom shift'} subtitle="Preview only — shift timing is not synced to the server"
@@ -261,6 +271,18 @@ export default function Users() {
       <ConfirmDialog open={!!removeTarget} title={tab === 'accounts' ? 'Delete account?' : 'Remove employee?'}
         message={`${removeTarget?.name} ${tab === 'accounts' ? 'will lose FoodOps access' : 'will be removed from this roster preview'}.`}
         onCancel={() => setRemoveTarget(null)} onConfirm={confirmRemove} />
+      {tab === 'team' && <PrintReport id="staff-print-report" title="Staff roster" subtitle={`${filteredRoster.length} employee(s) matching current filters${previewOnly ? ' · browser preview data' : ''}`}>
+        {!hasLiveData && <p className="mb-3 text-xs">Backend unavailable — this report reflects the currently displayed sample roster.</p>}
+        <p className="mb-3 text-xs">Designation and shift assignments are maintained in this browser preview.</p>
+        <table>
+          <thead><tr><th>Employee</th><th>Employee ID</th><th>Designation</th><th>Branch</th><th>Shift</th><th>Contact</th><th>Email</th><th>Status</th></tr></thead>
+          <tbody>{filteredRoster.map((employee) => <tr key={employee.id}>
+            <td>{employee.name}</td><td>{employee.employeeId}</td><td>{employee.designation}</td>
+            <td>{employee.branchName || branchName(employee.branchId)}</td><td>{shiftName(employee.shift)}</td>
+            <td>{employee.phone || '—'}</td><td>{employee.email}</td><td>{employee.status}</td>
+          </tr>)}</tbody>
+        </table>
+      </PrintReport>}
     </>
   );
 }

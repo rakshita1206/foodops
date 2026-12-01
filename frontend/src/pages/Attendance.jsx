@@ -12,6 +12,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import StatCard from '../components/ui/StatCard';
 import Modal from '../components/ui/Modal';
 import { EmptyState, Field, PageHeader } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const STATUSES = ['Present', 'Absent', 'Late', 'Half-day', 'On leave'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -127,6 +128,15 @@ export default function Attendance() {
   const reportSummary = summarize(reportRows.flatMap((row) => recordsFor(row.date)));
   const canEdit = role.canManageAttendance;
   const isSelectedDayToday = selectedDate === localDate(new Date());
+  const printRecords = view === 'daily'
+    ? visibleRecords
+    : reportRows.flatMap((row) => recordsFor(row.date));
+  const reportPeriod = view === 'daily'
+    ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-IN', { dateStyle: 'full' })
+    : `${shortDate(reportRows[0]?.date || selectedDate)} – ${shortDate(reportRows[reportRows.length - 1]?.date || selectedDate)}`;
+  const reportBranch = branchFilter === 'All'
+    ? 'All authorized branches'
+    : scopeBranches.find((branch) => branch.id === branchFilter)?.name || 'Selected branch';
 
   useEffect(() => {
     if (searchParams.get('mark') !== '1') {
@@ -144,7 +154,7 @@ export default function Attendance() {
   return (
     <>
       <PageHeader title={roleKey === 'staff' ? 'My Attendance' : 'Attendance'} subtitle={roleKey === 'staff' ? 'Your saved attendance records for the assigned branch' : 'Record and review saved attendance by outlet'}
-        actions={<button className="btn-ghost" onClick={() => setReportOpen(true)}><ClipboardList size={15} /> Attendance report</button>} />
+        actions={<>{canEdit && <PrintButton targetId="attendance-print-report" />}<button className="btn-ghost" onClick={() => setReportOpen(true)}><ClipboardList size={15} /> Attendance report</button></>} />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/70 px-4 py-3">
         <p className="text-sm text-brand-900">Attendance status and check-in/out times are saved to the backend. Shift schedules are local settings; unmarked days remain blank.</p>
@@ -216,6 +226,20 @@ export default function Attendance() {
         </div>
         <p className="mt-4 text-xs text-slate-500">Report values are computed from saved records for the selected date range. Unmarked staff are not counted.</p>
       </Modal>
+
+      {canEdit && <PrintReport id="attendance-print-report" title={`${view[0].toUpperCase()}${view.slice(1)} attendance report`} subtitle={reportPeriod} branch={reportBranch}>
+        {loadError && <p className="mb-3 text-xs">Attendance records could not be loaded: {loadError}. Unmarked staff are shown as not marked.</p>}
+        <p className="mb-3 text-xs">Records: {printRecords.length} · Present: {view === 'daily' ? summary.present : reportSummary.present} · Absent: {view === 'daily' ? summary.absent : reportSummary.absent} · Late: {view === 'daily' ? summary.late : reportSummary.late} · Half-day: {view === 'daily' ? summary.halfDay : reportSummary.halfDay} · Leave: {view === 'daily' ? summary.leave : reportSummary.leave}</p>
+        <table>
+          <thead><tr><th>Date</th><th>Employee</th><th>Employee ID</th><th>Designation</th><th>Branch</th><th>Shift</th><th>Check-in</th><th>Check-out</th><th>Hours</th><th>Status</th></tr></thead>
+          <tbody>{printRecords.map((record, index) => <tr key={`${record.id}-${record.date}-${index}`}>
+            <td>{new Date(`${record.date}T00:00:00`).toLocaleDateString('en-IN')}</td>
+            <td>{record.name}</td><td>{record.employeeId}</td><td>{record.designation}</td><td>{record.branchName}</td><td>{record.shiftName}</td>
+            <td>{record.checkIn}</td><td>{record.checkOut}</td><td>{record.workingHours}</td><td>{record.status}</td>
+          </tr>)}</tbody>
+        </table>
+        <div className="mt-10 flex justify-between gap-12 text-xs"><span>Manager signature: __________________________</span><span>Date: __________________</span></div>
+      </PrintReport>}
     </>
   );
 }

@@ -11,10 +11,11 @@ import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
 import StatusBadge from '../components/ui/StatusBadge';
 import { EmptyState, PageHeader, TableSkeleton } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 export default function Branches() {
   const { role } = useAuth();
-  const { addBranch, updateBranch, deleteBranch } = useData();
+  const { addBranch, updateBranch, deleteBranch, hasLiveData } = useData();
   const { scopeBranches } = useScope();
   const toast = useToast();
   const loading = useFakeLoad();
@@ -44,7 +45,7 @@ export default function Branches() {
 
   return (
     <>
-      <PageHeader title="Branch Management" subtitle={`${scopeBranches.length} outlets across Karnataka`} actions={can && <button className="btn-primary" onClick={() => setForm({ open: true, branch: null })}><Plus size={16} /> Add branch</button>} />
+      <PageHeader title="Branch Management" subtitle={`${scopeBranches.length} outlets across Karnataka`} actions={<>{!loading && <PrintButton targetId="branches-print-report" />}{can && <button className="btn-primary" onClick={() => setForm({ open: true, branch: null })}><Plus size={16} /> Add branch</button>}</>} />
       <div className="card">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
           <div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="input pl-9" placeholder="Search by name, code, manager…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -76,7 +77,7 @@ export default function Branches() {
       <BranchFormModal open={form.open} branch={form.branch} onClose={() => setForm({ open: false, branch: null })} onSave={save} />
       <ConfirmDialog open={!!del} title="Delete branch?" message={`“${del?.name}” and its configuration will be removed. This cannot be undone.`} onCancel={() => setDel(null)} onConfirm={confirmDelete} />
       <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.name} subtitle={detail?.code}
-        footer={<>{can && <button className="btn-ghost" onClick={() => { setForm({ open: true, branch: detail }); setDetail(null); }}><Pencil size={15} /> Edit</button>}<button className="btn-primary" onClick={() => setDetail(null)}>Close</button></>}>
+        footer={<>{detail && <PrintButton targetId="branch-detail-print-report" />}{can && <button className="btn-ghost" onClick={() => { setForm({ open: true, branch: detail }); setDetail(null); }}><Pencil size={15} /> Edit</button>}<button className="btn-primary" onClick={() => setDetail(null)}>Close</button></>}>
         {detail && (
           <div className="space-y-5">
             <div className="grid grid-cols-3 gap-3">
@@ -89,7 +90,27 @@ export default function Branches() {
             </dl>
           </div>
         )}
+        {detail && <PrintReport id="branch-detail-print-report" title={`Branch details · ${detail.name}`} subtitle={`${detail.code} · ${detail.city}`} branch={detail.name}>
+          {!hasLiveData && <p className="mb-3 text-xs">Backend unavailable — details reflect the currently displayed sample records.</p>}
+          <table><tbody>
+            <tr><th>Branch code</th><td>{detail.code}</td><th>Status</th><td>{detail.status}</td></tr>
+            <tr><th>City</th><td>{detail.city}</td><th>Manager</th><td>{detail.manager}</td></tr>
+            <tr><th>Contact</th><td>{detail.phone}</td><th>Opened</th><td>{new Date(detail.opened).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</td></tr>
+            <tr><th>Address</th><td colSpan="3">{detail.address}</td></tr>
+            <tr><th>Revenue (Nov)</th><td>{detail.revenue ? fmtINR(detail.revenue) : '—'}</td><th>Orders</th><td>{detail.orders.toLocaleString('en-IN')}</td></tr>
+          </tbody></table>
+        </PrintReport>}
       </Modal>
+      <PrintReport id="branches-print-report" title="Branch list" subtitle={`${list.length} branch(es) matching current filters`}>
+        {!hasLiveData && <p className="mb-3 text-xs">Backend unavailable — this report reflects the currently displayed sample branches.</p>}
+        <table>
+          <thead><tr><th>Branch</th><th>Code</th><th>City</th><th>Manager</th><th>Contact</th><th>Address</th><th>Status</th><th>Revenue</th><th>Orders</th></tr></thead>
+          <tbody>{list.map((branch) => <tr key={branch.id}>
+            <td>{branch.name}</td><td>{branch.code}</td><td>{branch.city}</td><td>{branch.manager}</td><td>{branch.phone}</td>
+            <td>{branch.address}</td><td>{branch.status}</td><td>{branch.revenue ? fmtINR(branch.revenue) : '—'}</td><td>{branch.orders.toLocaleString('en-IN')}</td>
+          </tr>)}</tbody>
+        </table>
+      </PrintReport>
     </>
   );
 }

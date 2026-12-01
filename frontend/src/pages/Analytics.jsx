@@ -9,6 +9,7 @@ import { stockStatus } from '../data/operations';
 import { fmtINR, fmtShort } from '../utils/format';
 import StatCard from '../components/ui/StatCard';
 import { EmptyState, PageHeader } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const localDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const parseDate = (value) => new Date(`${value}T00:00:00`);
@@ -150,7 +151,7 @@ export default function Analytics() {
   return (
     <>
       <PageHeader title="Business Analytics" subtitle="Performance and operational signals within your authorized outlets"
-        actions={<div className="flex items-center gap-2"><CalendarRange size={16} className="text-brand-700" /><select aria-label="Analytics date range" className="input min-w-40" value={range} onChange={(event) => setRange(event.target.value)}><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option><option value="custom">Custom range</option></select></div>} />
+        actions={<><PrintButton targetId="analytics-print-report" /><div className="flex items-center gap-2"><CalendarRange size={16} className="text-brand-700" /><select aria-label="Analytics date range" className="input min-w-40" value={range} onChange={(event) => setRange(event.target.value)}><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option><option value="custom">Custom range</option></select></div></>} />
 
       <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${hasLiveData ? 'border-brand-100 bg-brand-50/60 text-brand-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
         {!ready ? 'Loading analytics data…' : hasLiveData ? 'Revenue, orders, outlets, menu movement, stock and attendance use authorized saved records. Attendance rates include only recorded staff.' : 'The backend is unavailable. Operational metrics may use sample data; attendance uses saved records only and will be blank until the backend reconnects.'}
@@ -212,6 +213,24 @@ export default function Analytics() {
         <span className="flex items-center gap-2"><Activity size={15} />{branchPerformance[0] ? `${branchPerformance[0].name} leads recorded revenue in this range.` : 'No outlet comparison is available for this range.'} Inventory flags {inventorySummary.low + inventorySummary.empty} items for review.</span>
         <span className="flex items-center gap-1">{revenueChange !== null && revenueChange < 0 ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}{revenueChange === null ? 'Prior comparison unavailable' : `Revenue ${revenueChange < 0 ? 'down' : 'up'} ${Math.abs(revenueChange)}% vs prior range`}</span>
       </div>
+      <PrintReport id="analytics-print-report" title="Business performance report" subtitle={`${from} – ${to} · ${rangeLabel}`} branch="All authorized branches">
+        {!hasLiveData && <p className="mb-3 text-xs">Some operational metrics use sample data because the backend is unavailable.</p>}
+        <table className="mb-4"><tbody>
+          <tr><th>Total revenue</th><td>{fmtINR(revenue)}</td><th>Total orders</th><td>{periodOrders.length}</td></tr>
+          <tr><th>Revenue vs prior period</th><td>{revenueChange === null ? '—' : `${revenueChange > 0 ? '+' : ''}${revenueChange}%`}</td><th>Operating expenses</th><td>{roleKey === 'staff' ? 'Restricted' : fmtINR(expenseTotal)}</td></tr>
+          <tr><th>Cancelled orders</th><td>{cancelled}</td><th>Attendance rate</th><td>{selectedAttendance.length ? `${summarizeAttendance(selectedAttendance).rate}%` : '—'}</td></tr>
+        </tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Sales trend</h2>
+        <table className="mb-4"><thead><tr><th>Period</th><th>Revenue</th><th>Orders</th></tr></thead><tbody>{buckets.map((bucket) => <tr key={bucket.label}><td>{bucket.label}</td><td>{fmtINR(bucket.revenue)}</td><td>{bucket.orders}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Branch performance</h2>
+        <table className="mb-4"><thead><tr><th>Branch</th><th>Revenue</th><th>Orders</th></tr></thead><tbody>{branchPerformance.map((branch) => <tr key={branch.id}><td>{branch.name}</td><td>{fmtINR(branch.revenue)}</td><td>{branch.orders}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Best-selling items</h2>
+        <table className="mb-4"><thead><tr><th>Item</th><th>Units sold</th></tr></thead><tbody>{bestItems.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.units}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Inventory status</h2>
+        <table><thead><tr><th>Status</th><th>Items</th></tr></thead><tbody>
+          <tr><td>In stock</td><td>{inventorySummary.inStock}</td></tr><tr><td>Low stock</td><td>{inventorySummary.low}</td></tr><tr><td>Out of stock</td><td>{inventorySummary.empty}</td></tr>
+        </tbody></table>
+      </PrintReport>
     </>
   );
 }

@@ -10,12 +10,13 @@ import OrderDetailModal from '../components/orders/OrderDetailModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import { EmptyState, PageHeader, TableSkeleton } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const STATUSES = [{ value: 'Placed', label: 'Pending' }, { value: 'Preparing', label: 'Preparing' }, { value: 'Ready', label: 'Ready' }, { value: 'Completed', label: 'Completed' }, { value: 'Cancelled', label: 'Cancelled' }];
 const SELECT = { Placed: 'bg-sky-50 text-sky-700', Preparing: 'bg-amber-50 text-amber-700', Ready: 'bg-violet-50 text-violet-700', Completed: 'bg-emerald-50 text-emerald-700', Cancelled: 'bg-red-50 text-red-700' };
 
 export default function Orders() {
-  const { orders, branches, addOrder, setOrderStatus } = useData();
+  const { orders, branches, addOrder, setOrderStatus, hasLiveData } = useData();
   const { scopeBranches, ids } = useScope();
   const toast = useToast();
   const loading = useFakeLoad();
@@ -31,6 +32,11 @@ export default function Orders() {
   const pg = usePagination(list, 8);
   const viewing = orders.find((o) => o.id === viewId);
   const bName = (id) => branches.find((b) => b.id === id)?.short;
+  const reportBranch = branch === 'All' ? 'All authorized branches' : branches.find((item) => item.id === branch)?.name || 'Selected branch';
+  const orderDates = list.map((order) => new Date(order.date)).filter((date) => !Number.isNaN(date.getTime())).sort((a, b) => a - b);
+  const orderPeriod = orderDates.length
+    ? `${orderDates[0].toLocaleDateString('en-IN')} – ${orderDates[orderDates.length - 1].toLocaleDateString('en-IN')}`
+    : 'No orders in the selected filters';
 
   const change = (o, s) => {
     if (s === 'Cancelled') { setCancel(o); return; }
@@ -40,7 +46,7 @@ export default function Orders() {
 
   return (
     <>
-      <PageHeader title="Order Management" subtitle="Track and manage orders across your outlets" actions={<button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Create new order</button>} />
+      <PageHeader title="Order Management" subtitle="Track and manage orders across your outlets" actions={<><PrintButton targetId="orders-print-report" /><button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Create new order</button></>} />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {STATUSES.map(({ value, label }) => { const c = orders.filter((o) => ids.includes(o.branchId) && o.status === value).length; return (
           <button key={value} onClick={() => setStatus(status === value ? 'All' : value)} className={`card p-3 text-left transition hover:shadow-md ${status === value ? 'ring-2 ring-brand-500' : ''}`}><p className="text-xl font-bold">{c}</p><p className="text-xs text-slate-500">{label}</p></button>); })}
@@ -72,6 +78,19 @@ export default function Orders() {
       <OrderDetailModal order={viewing} onClose={() => setViewId(null)} onStatus={(s) => (s === 'Cancelled' ? setCancel(viewing) : (setOrderStatus(viewing.id, s), toast.success(`${viewing.id} marked as ${s}.`)))} />
       <ConfirmDialog open={!!cancel} title="Cancel this order?" confirmText="Yes, cancel order" message={`Order ${cancel?.id} for ${cancel?.customer} will be marked as cancelled.`} onCancel={() => setCancel(null)}
         onConfirm={() => { setOrderStatus(cancel.id, 'Cancelled'); toast.error(`${cancel.id} was cancelled.`); setCancel(null); }} />
+      <PrintReport id="orders-print-report" title="Order summary" subtitle={`${list.length} order(s) · ${orderPeriod}`} branch={reportBranch}>
+        {!hasLiveData && <p className="mb-3 text-xs">Backend unavailable — this report reflects the currently displayed sample orders.</p>}
+        <table>
+          <thead><tr><th>Order ID</th><th>Customer</th><th>Phone</th><th>Branch</th><th>Items</th><th>Subtotal</th><th>Tax</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
+          <tbody>{list.map((order) => <tr key={order.id}>
+            <td>{order.id}</td><td>{order.customer || '—'}</td><td>{order.phone || '—'}</td>
+            <td>{branches.find((item) => item.id === order.branchId)?.name || '—'}</td>
+            <td>{order.lines.map((line) => `${line.qty}× ${line.name}`).join(', ')}</td>
+            <td>{fmtINR(order.subtotal)}</td><td>{fmtINR(order.tax)}</td><td>{fmtINR(order.total)}</td>
+            <td>{order.status}</td><td>{new Date(order.date).toLocaleDateString('en-IN', { dateStyle: 'medium' })} {new Date(order.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
+          </tr>)}</tbody>
+        </table>
+      </PrintReport>
     </>
   );
 }

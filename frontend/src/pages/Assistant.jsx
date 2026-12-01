@@ -9,6 +9,7 @@ import { useScope } from '../hooks';
 import { stockStatus } from '../data/operations';
 import { PageHeader } from '../components/ui/misc';
 import { fmtINR } from '../utils/format';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const SUGGESTIONS = [
   'Which outlet performed best this week?',
@@ -203,7 +204,7 @@ export default function Assistant() {
   return (
     <>
       <PageHeader title="AI Business Assistant" subtitle={`Explore operational questions · scoped to ${role.label.toLowerCase()}`}
-        actions={<button type="button" className="btn-ghost" onClick={clearConversation} disabled={!messages.length && !question}><Eraser size={15} /> Clear conversation</button>} />
+        actions={<>{messages.length > 0 && <PrintButton targetId="assistant-print-report" />}<button type="button" className="btn-ghost" onClick={clearConversation} disabled={!messages.length && !question}><Eraser size={15} /> Clear conversation</button></>} />
       <div className="mx-auto flex min-h-[65vh] max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3"><div className="rounded-xl bg-brand-50 p-2 text-brand-700"><Sparkles size={20} /></div><div><h2 className="font-semibold">FoodOps Assistant</h2><p className="text-xs text-slate-500">Answers are based on authorized saved records or clearly labeled previews</p></div></div>
@@ -235,6 +236,13 @@ export default function Assistant() {
         </form>
       </div>
       <p className="mx-auto mt-3 max-w-5xl text-xs text-slate-400">Order, branch, inventory and attendance answers use authorized saved records. This assistant is rule-based and does not call a language model. <Link className="font-medium text-brand-700 hover:underline" to="/analytics">Open analytics</Link> · <Link className="font-medium text-brand-700 hover:underline" to="/monitoring">Review monitoring</Link></p>
+      {messages.length > 0 && <PrintReport id="assistant-print-report" title="Business assistant insights" subtitle={`${messages.length} conversation message(s) · ${new Date().toLocaleDateString('en-IN', { dateStyle: 'medium' })}`} branch={`${role.label} scope`}>
+        <div className="space-y-4">{messages.map((message, index) => <article key={`${message.role}-${index}`} className="assistant-print-message">
+          <h2 className="mb-1 text-xs font-bold uppercase">{message.role === 'assistant' ? 'FoodOps insight' : 'Question'}</h2>
+          <p className="whitespace-pre-line text-sm">{message.text}</p>
+          {message.source && <p className="mt-1 text-xs">Source: {message.source}</p>}
+        </article>)}</div>
+      </PrintReport>}
     </>
   );
 }

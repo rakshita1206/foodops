@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import Modal from '../ui/Modal';
 import StatusBadge from '../ui/StatusBadge';
+import { PrintButton, PrintReport } from '../ui/PrintReport';
 import { useData } from '../../context/DataContext';
 import { TAX_RATE, fmtDate, fmtINR } from '../../utils/format';
 
@@ -12,9 +13,10 @@ export default function OrderDetailModal({ order, onClose, onStatus }) {
   const idx = FLOW.indexOf(order.status);
   const next = FLOW[idx + 1];
   const closed = order.status === 'Cancelled' || order.status === 'Completed';
+  const branchName = branches.find((branch) => branch.id === order.branchId)?.name || '—';
   return (
     <Modal open onClose={onClose} size="md" title={`Order ${order.id}`} subtitle={fmtDate(order.date)}
-      footer={<>{!closed && <button className="btn-ghost !text-red-600" onClick={() => onStatus('Cancelled')}>Cancel order</button>}{next && order.status !== 'Cancelled' && <button className="btn-primary" onClick={() => onStatus(next)}>Mark as {next}</button>}<button className="btn-ghost" onClick={onClose}>Close</button></>}>
+      footer={<><PrintButton targetId={`order-receipt-${order.id}`} />{!closed && <button className="btn-ghost !text-red-600" onClick={() => onStatus('Cancelled')}>Cancel order</button>}{next && order.status !== 'Cancelled' && <button className="btn-primary" onClick={() => onStatus(next)}>Mark as {next}</button>}<button className="btn-ghost" onClick={onClose}>Close</button></>}>
       <div className="space-y-5">
         {order.status === 'Cancelled' ? <div className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">This order was cancelled.</div> : (
           <div className="flex items-center">{FLOW.map((s, i) => (
@@ -36,6 +38,25 @@ export default function OrderDetailModal({ order, onClose, onStatus }) {
           </div>
         </div>
       </div>
+      <PrintReport id={`order-receipt-${order.id}`} title={`Order receipt · ${order.id}`} subtitle={`${new Date(order.date).toLocaleDateString('en-IN', { dateStyle: 'medium' })} · ${new Date(order.date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`} branch={branchName} className="receipt-report">
+        <dl className="receipt-details">
+          <div><dt>Customer</dt><dd>{order.customer || '—'}</dd></div>
+          <div><dt>Phone</dt><dd>{order.phone || '—'}</dd></div>
+          <div><dt>Order type</dt><dd>{order.type || '—'}</dd></div>
+          <div><dt>Payment</dt><dd>{order.payment || '—'}</dd></div>
+          <div><dt>Status</dt><dd>{order.status}</dd></div>
+        </dl>
+        <table>
+          <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
+          <tbody>{order.lines.map((line) => <tr key={line.itemId}><td>{line.name}</td><td>{line.qty}</td><td>{fmtINR(line.price)}</td><td>{fmtINR(line.qty * line.price)}</td></tr>)}</tbody>
+        </table>
+        <div className="receipt-totals">
+          <p><span>Subtotal</span><span>{fmtINR(order.subtotal)}</span></p>
+          <p><span>GST ({TAX_RATE * 100}%)</span><span>{fmtINR(order.tax)}</span></p>
+          <p><strong>Total</strong><strong>{fmtINR(order.total)}</strong></p>
+        </div>
+        <p className="receipt-thanks">Thank you for choosing FoodOps.</p>
+      </PrintReport>
     </Modal>
   );
 }

@@ -9,6 +9,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import Pagination from '../components/ui/Pagination';
 import { EmptyState, Field, PageHeader } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const EMPTY_ITEM = { name: '', category: 'Produce', quantity: '0', unit: 'kg', minimum: '5', branchId: '' };
 const CATEGORIES = ['Produce', 'Dairy', 'Protein', 'Grains', 'Pantry', 'Beverages', 'Packaging'];
@@ -20,6 +21,7 @@ export default function Inventory() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [branch, setBranch] = useState('All');
+  const [status, setStatus] = useState('All');
   const [form, setForm] = useState(null);
 
   const scopedItems = useMemo(() => items.filter((item) => ids.includes(item.branchId)), [items, ids]);
@@ -27,12 +29,15 @@ export default function Inventory() {
   const filtered = scopedItems.filter((item) => (
     (category === 'All' || item.category === category)
     && (branch === 'All' || item.branchId === branch)
+    && (status === 'All' || stockStatus(item) === status)
     && `${item.name} ${item.category} ${item.unit}`.toLowerCase().includes(query.toLowerCase())
   ));
   const page = usePagination(filtered, 8);
   const low = scopedItems.filter((item) => stockStatus(item) === 'Low stock');
   const out = scopedItems.filter((item) => stockStatus(item) === 'Out of stock');
   const branchName = (id) => branches.find((item) => item.id === id)?.name || '—';
+  const reportBranch = branch === 'All' ? 'All authorized branches' : branchName(branch);
+  const reportTitle = status === 'Low stock' ? 'Low-stock report' : status === 'Out of stock' ? 'Out-of-stock report' : 'Inventory stock report';
 
   const saveItem = async () => {
     if (!form?.name.trim() || !form.unit.trim() || Number(form.quantity) < 0 || Number(form.minimum) < 0 || !form.branchId) {
@@ -51,7 +56,7 @@ export default function Inventory() {
   return (
     <>
       <PageHeader title="Inventory" subtitle="Track ingredient and supply levels by outlet"
-        actions={<button className="btn-primary" onClick={() => setForm({ ...EMPTY_ITEM, branchId: scopeBranches[0]?.id || '' })}><Plus size={16} /> Add inventory item</button>} />
+        actions={<><PrintButton targetId="inventory-print-report" /><button className="btn-primary" onClick={() => setForm({ ...EMPTY_ITEM, branchId: scopeBranches[0]?.id || '' })}><Plus size={16} /> Add inventory item</button></>} />
 
       {!hasLiveData && <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">Showing sample inventory because the backend could not be reached. Changes will fail until the API reconnects.</div>}
 
@@ -68,10 +73,11 @@ export default function Inventory() {
       </div>
 
       <div className="card">
-        <div className="grid gap-3 border-b border-slate-100 p-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 border-b border-slate-100 p-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="input pl-9" placeholder="Search inventory items" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
           <select className="input" value={category} onChange={(event) => setCategory(event.target.value)}><option value="All">All categories</option>{categories.map((name) => <option key={name}>{name}</option>)}</select>
           <select className="input" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="All">All branches</option>{scopeBranches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          <select aria-label="Filter by stock status" className="input" value={status} onChange={(event) => setStatus(event.target.value)}><option value="All">All stock statuses</option><option>In stock</option><option>Low stock</option><option>Out of stock</option></select>
           <div className="flex items-center justify-end text-xs text-slate-500">{filtered.length} inventory items</div>
         </div>
         {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[880px]"><thead><tr><th className="th">Item</th><th className="th">Category</th><th className="th">Available</th><th className="th">Minimum level</th><th className="th">Stock status</th><th className="th">Branch</th><th className="th">Action</th></tr></thead>
@@ -95,6 +101,15 @@ export default function Inventory() {
           <Field label="Branch"><select className="input" value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })}>{scopeBranches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
         </div>}
       </Modal>
+      <PrintReport id="inventory-print-report" title={reportTitle} subtitle={`${filtered.length} item(s)${category === 'All' ? '' : ` · ${category}`}`} branch={reportBranch}>
+        {!hasLiveData && <p className="mb-3 text-xs">Sample inventory data — backend unavailable at report time.</p>}
+        <table>
+          <thead><tr><th>Item</th><th>Category</th><th>Available quantity</th><th>Unit</th><th>Minimum stock</th><th>Stock status</th><th>Branch</th></tr></thead>
+          <tbody>{filtered.map((item) => <tr key={item.id}>
+            <td>{item.name}</td><td>{item.category}</td><td>{item.quantity}</td><td>{item.unit}</td><td>{item.minimum}</td><td>{stockStatus(item)}</td><td>{branchName(item.branchId)}</td>
+          </tr>)}</tbody>
+        </table>
+      </PrintReport>
     </>
   );
 }

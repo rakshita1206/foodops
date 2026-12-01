@@ -11,6 +11,7 @@ import { fmtINR, fmtShort, timeAgo } from '../utils/format';
 import StatCard from '../components/ui/StatCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import { CardSkeleton, PageHeader } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 const ACT_ICON = { order: ShoppingBag, menu: UtensilsCrossed, branch: Store, user: Users };
 const PIE = { Placed: '#738b93', Preparing: '#bd9144', Ready: '#7d729d', Completed: '#477656', Cancelled: '#a6675d' };
@@ -18,7 +19,7 @@ const tip = { borderRadius: 12, border: '1px solid #e5e9e1', fontSize: 12 };
 
 function StaffDashboard() {
   const { user } = useAuth();
-  const { orders, setOrderStatus } = useData();
+  const { orders, setOrderStatus, hasLiveData } = useData();
   const { ids } = useScope();
   const toast = useToast();
   const mine = orders.filter((o) => ids.includes(o.branchId));
@@ -28,7 +29,7 @@ function StaffDashboard() {
   const [tasks, setTasks] = useState([['Sanitise counters & POS', true], ['Check fridge temperature log', true], ['Restock paper cups & takeaway boxes', false], ['Verify paneer & chicken stock', false], ['Update “sold out” items on menu', false]]);
   return (
     <>
-      <PageHeader title={`Good day, ${user.name.split(' ')[0]} 👋`} subtitle="Hubballi Gokul Road · Today’s order queue and shift checklist" actions={<Link to="/orders" className="btn-primary"><ShoppingBag size={16} /> New order</Link>} />
+      <PageHeader title={`Good day, ${user.name.split(' ')[0]} 👋`} subtitle="Hubballi Gokul Road · Today’s order queue and shift checklist" actions={<><PrintButton targetId="staff-dashboard-print-report" /><Link to="/orders" className="btn-primary"><ShoppingBag size={16} /> New order</Link></>} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={ShoppingBag} tone="sky" label="New orders" value={count('Placed')} />
         <StatCard icon={ChefHat} tone="amber" label="In kitchen" value={count('Preparing')} />
@@ -58,13 +59,21 @@ function StaffDashboard() {
           </ul>
         </div>
       </div>
+      <PrintReport id="staff-dashboard-print-report" title="Shift business summary" subtitle={new Date().toLocaleDateString('en-IN', { dateStyle: 'full' })} branch="Assigned branch">
+        {!hasLiveData && <p className="mb-3 text-xs">Order information is sample data because the backend is unavailable.</p>}
+        <p className="mb-3 text-sm">New orders: {count('Placed')} · In kitchen: {count('Preparing')} · Ready: {count('Ready')} · Completed: {count('Completed')}</p>
+        <h2 className="mb-2 text-sm font-bold">Active order queue</h2>
+        <table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Status</th></tr></thead><tbody>
+          {queue.map((order) => <tr key={order.id}><td>{order.id}</td><td>{order.customer}</td><td>{order.lines.map((line) => `${line.qty}× ${line.name}`).join(', ')}</td><td>{order.status}</td></tr>)}
+        </tbody></table>
+      </PrintReport>
     </>
   );
 }
 
 export default function Dashboard() {
   const { role, roleKey, user } = useAuth();
-  const { branches, orders, menu, loadDashboard } = useData();
+  const { branches, orders, menu, loadDashboard, hasLiveData } = useData();
   const { scopeBranches, ids } = useScope();
   const demoLoading = useFakeLoad(300);
   const [range, setRange] = useState('daily');
@@ -118,7 +127,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`Welcome, ${user.name.split(' ')[0]}`} subtitle={`${role.label} dashboard · ${single ? scopeBranches[0].name : `${scopeBranches.length} outlets in scope`} · ${monthLabel}`}
-        actions={<Link to="/orders" className="btn-primary"><ShoppingBag size={16} /> Manage orders</Link>} />
+        actions={<><PrintButton targetId="dashboard-print-report" /><Link to="/orders" className="btn-primary"><ShoppingBag size={16} /> Manage orders</Link></>} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={Building2} tone="brand" label={single ? 'My outlet' : 'Total outlets / branches'} value={scopeBranches.length} delta={single ? undefined : 8.3} hint={`${scopeBranches.length - active} not operating`} />
@@ -221,6 +230,24 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      <PrintReport id="dashboard-print-report" title="Business summary" subtitle={`${monthLabel} · ${range} sales trend`} branch={single ? scopeBranches[0].name : 'All authorized branches'}>
+        {!hasLiveData && <p className="mb-3 text-xs">This report includes sample metrics because the backend is unavailable.</p>}
+        <table className="mb-4"><tbody>
+          <tr><th>Total revenue</th><td>{fmtINR(revenue)}</td><th>Total orders</th><td>{totalOrders.toLocaleString('en-IN')}</td></tr>
+          <tr><th>Active outlets</th><td>{active} / {scopeBranches.length}</td><th>Avg. order value</th><td>{fmtINR(revenue / (totalOrders || 1))}</td></tr>
+          <tr><th>Order fulfilment</th><td>{done}%</td><th>Cancellation rate</th><td>{cancelRate}%</td></tr>
+        </tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Sales trend ({range})</h2>
+        <table className="mb-4"><thead><tr><th>Period</th><th>Revenue</th></tr></thead><tbody>{sales.map((item, index) => <tr key={`${item.label}-${index}`}><td>{item.label}</td><td>{fmtINR(item.sales)}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Branch performance</h2>
+        <table className="mb-4"><thead><tr><th>Branch</th><th>Revenue</th></tr></thead><tbody>{branchData.map((item) => <tr key={item.name}><td>{item.name}</td><td>{fmtINR(item.revenue)}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Best-selling items</h2>
+        <table className="mb-4"><thead><tr><th>Item</th><th>Units sold</th></tr></thead><tbody>{top.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.units.toLocaleString('en-IN')}</td></tr>)}</tbody></table>
+        <h2 className="mb-2 text-sm font-bold">Recent orders</h2>
+        <table><thead><tr><th>Order</th><th>Customer</th><th>Branch</th><th>Total</th><th>Status</th></tr></thead><tbody>{recent.map((order) => <tr key={order.id}>
+          <td>{order.id}</td><td>{order.customer}</td><td>{branches.find((item) => item.id === order.branchId)?.name || '—'}</td><td>{fmtINR(order.total)}</td><td>{order.status}</td>
+        </tr>)}</tbody></table>
+      </PrintReport>
     </>
   );
 }

@@ -11,6 +11,7 @@ import MenuFormModal from '../components/menu/MenuFormModal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import { CardSkeleton, EmptyState, PageHeader, Switch } from '../components/ui/misc';
+import { PrintButton, PrintReport } from '../components/ui/PrintReport';
 
 function FoodImage({ item }) {
   const [bad, setBad] = useState(false);
@@ -21,7 +22,7 @@ function FoodImage({ item }) {
 export default function MenuManagement() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { role } = useAuth();
-  const { menu, branches, addMenuItem, updateMenuItem, deleteMenuItem } = useData();
+  const { menu, branches, addMenuItem, updateMenuItem, deleteMenuItem, hasLiveData } = useData();
   const toast = useToast();
   const loading = useFakeLoad();
   const can = role.canEditMenu;
@@ -52,7 +53,7 @@ export default function MenuManagement() {
 
   return (
     <>
-      <PageHeader title="Menu Management" subtitle={`${menu.length} items across ${CATEGORIES.length} categories${can ? '' : ' · view only'}`} actions={can && <button className="btn-primary" onClick={() => setForm({ open: true, item: null })}><Plus size={16} /> Add food item</button>} />
+      <PageHeader title="Menu Management" subtitle={`${menu.length} items across ${CATEGORIES.length} categories${can ? '' : ' · view only'}`} actions={<><PrintButton targetId="menu-print-report" />{can && <button className="btn-primary" onClick={() => setForm({ open: true, item: null })}><Plus size={16} /> Add food item</button>}</>} />
       <div className="card mb-6 p-4">
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className="input pl-9" placeholder="Search food items…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -83,6 +84,17 @@ export default function MenuManagement() {
 
       <MenuFormModal open={form.open} item={form.item} onClose={() => setForm({ open: false, item: null })} onSave={save} />
       <ConfirmDialog open={!!del} title="Delete food item?" message={`“${del?.name}” will be removed from every branch menu.`} onCancel={() => setDel(null)} onConfirm={() => { deleteMenuItem(del.id); toast.success(`${del.name} deleted.`); setDel(null); }} />
+      <PrintReport id="menu-print-report" title="Menu and pricing" subtitle={`${list.length} item(s) matching current filters`} branch={branch === 'All' ? 'All authorized branches' : myBranches.find((item) => item.id === branch)?.name || 'Selected branch'}>
+        {!hasLiveData && <p className="mb-3 text-xs">Backend unavailable — this report reflects the currently displayed sample menu.</p>}
+        <table>
+          <thead><tr><th>Item</th><th>Category</th><th>Description</th><th>Price</th><th>Type</th><th>Availability</th><th>Branches</th></tr></thead>
+          <tbody>{list.map((item) => <tr key={item.id}>
+            <td>{item.name}</td><td>{item.category}</td><td>{item.description}</td><td>{fmtINR(item.price)}</td>
+            <td>{item.veg ? 'Vegetarian' : 'Non-vegetarian'}</td><td>{item.available ? 'Available' : 'Sold out'}</td>
+            <td>{item.branches.map((id) => myBranches.find((itemBranch) => itemBranch.id === id)?.name).filter(Boolean).join(', ') || '—'}</td>
+          </tr>)}</tbody>
+        </table>
+      </PrintReport>
     </>
   );
 }
